@@ -1,5 +1,8 @@
+import {spawnSync} from 'node:child_process';
+import {access, writeFile} from 'node:fs/promises';
+import path from 'node:path';
 import type {Command, CommandContext, Logger, RulesLayout} from '../../../src/api.js';
-import {appendRules, type AppendTarget} from './append.js';
+import {appendRules, type AppendTarget, NEW_FILE_HEADER, NEW_FILE_MODE} from './append.js';
 import {commandError, line, printStyled, sanitizeText as sanitize, span, table} from './deps/core.js';
 import type {ProjectReader} from './deps/project.js';
 import type {Problem} from './engine.js';
@@ -12,7 +15,17 @@ export type RulesCommandDeps = {
 	projects: () => ProjectReader | undefined;
 	log: Logger;
 	layout?: (() => Promise<RulesLayout>) | undefined;
+	edit?: (file: string) => boolean;
 };
+
+const RULES_FILE = '.yenarules';
+const EDIT_USAGE = 'Usage: rules edit [--file <path> | --project <name>]';
+
+function editInTerminal(file: string): boolean {
+	const editor = process.env['VISUAL'] || process.env['EDITOR'] || 'vi';
+	const r = spawnSync(editor, [file], {stdio: 'inherit', shell: false});
+	return !r.error && r.status === 0;
+}
 
 const sanitizeText = (text: string, max = 300): string => sanitize(text, max);
 
@@ -91,6 +104,36 @@ async function runAdd(deps: RulesCommandDeps, ctx: CommandContext, args: string[
 	summary(ctx, lists, ms);
 }
 
+async function editTarget(deps: RulesCommandDeps, args: string[]): Promise<string> {
+	if (args.length === 0) return path.join(process.cwd(), RULES_FILE);
+	const [flag, value, ...extra] = args;
+	if (value === undefined || extra.length > 0 || (flag !== '--file' && flag !== '--project')) throw commandError('usage', EDIT_USAGE);
+	if (flag === '--project') {
+		const file = deps.projects()?.rulesFile?.(value);
+		if (file === undefined) throw commandError('invalid', `"${sanitizeText(value, 64)}" is not a project name`);
+		return file;
+	}
+	const given = path.resolve(value);
+	return path.basename(given) === RULES_FILE ? given : path.join(given, RULES_FILE);
+}
+
+// The human's own way to change or remove rules: the assistant may only append (rules add), so this command is agent "deny".
+async function runEdit(deps: RulesCommandDeps, ctx: CommandContext, args: string[]): Promise<void> {
+	if (!ctx.suspend) throw commandError('failed', '"rules edit" needs an interface that can hand over the terminal');
+	const file = await editTarget(deps, args);
+	const exists = await access(file).then(
+		() => true,
+		() => false,
+	);
+	if (!exists) await writeFile(file, `${NEW_FILE_HEADER}\n`, {mode: NEW_FILE_MODE, flag: 'wx'});
+	const ok = await ctx.suspend(() => (deps.edit ?? editInTerminal)(file));
+	deps.log.info('rules edited', {ok, created: !exists});
+	ctx.print(ok ? `Edited ${sanitizeText(file)}` : `The editor did not finish; ${sanitizeText(file)} may be unchanged.`);
+	const {lists, ms} = await rebuild(deps);
+	for (const p of lists.problems) ctx.print(warning(p));
+	summary(ctx, lists, ms);
+}
+
 async function startBackground(deps: RulesCommandDeps, ctx: CommandContext): Promise<void> {
 	try {
 		let {lists} = await rebuild(deps);
@@ -110,9 +153,9 @@ export function createRulesCommand(deps: RulesCommandDeps): Command {
 	let started = false;
 	return {
 		name: 'rules',
-		description: 'Check the .yenarules files and add rules to them',
+		description: 'Check the .yenarules files, add rules to them, or edit them by hand',
 		usage: 'rules <subcommand>',
-		args: [{name: 'subcommand', description: 'index | add'}],
+		args: [{name: 'subcommand', description: 'index | add | edit'}],
 		autostart: true,
 		agent: 'safe',
 		subcommands: [
@@ -141,6 +184,17 @@ export function createRulesCommand(deps: RulesCommandDeps): Command {
 					'A file inside a project needs that project isolated.',
 				],
 			},
+			{
+				name: 'edit',
+				usage: 'rules edit [--file <path> | --project <name>]',
+				description: 'Open a rules file in your editor to change or remove rules (only you can run it)',
+				agent: 'deny',
+				options: [
+					{name: '--file', value: 'path', description: 'The .yenarules file, or the folder that holds it (default: the current folder)'},
+					{name: '--project', value: 'name', description: "A project's rules file"},
+				],
+				notes: ['A missing .yenarules file is created with its header first.', 'The index is rebuilt afterwards and malformed lines are reported.'],
+			},
 		],
 		async run(args, ctx) {
 			const [sub, ...rest] = args;
@@ -160,6 +214,8 @@ export function createRulesCommand(deps: RulesCommandDeps): Command {
 				await runIndex(deps, ctx);
 			} else if (sub === 'add') {
 				await runAdd(deps, ctx, rest);
+			} else if (sub === 'edit') {
+				await runEdit(deps, ctx, rest);
 			} else {
 				throw commandError('usage', `Unknown subcommand: ${sanitizeText(sub).slice(0, 64)}. See "rules help"`);
 			}

@@ -31,12 +31,12 @@ function setup() {
 }
 
 describe('rules command', () => {
-	it('is autostarted and safe, with index and add subcommands', () => {
+	it('is autostarted and safe, with index and add subcommands and the human-only edit', () => {
 		const {reader} = setup();
 		const cmd = createRulesCommand({reader, projects: () => undefined, log: quietLog});
 		assert.equal(cmd.autostart, true);
 		assert.equal(cmd.agent, 'safe');
-		assert.deepEqual(cmd.subcommands?.map(s => [s.name, s.agent]), [['index', 'safe'], ['add', 'safe']]);
+		assert.deepEqual(cmd.subcommands?.map(s => [s.name, s.agent]), [['index', 'safe'], ['add', 'safe'], ['edit', 'deny']]);
 	});
 
 	it('rules index lists the files with their state and the section counts', async () => {
@@ -122,5 +122,50 @@ describe('plugin', () => {
 		const commands = await plugin(hostOf({log}, path.join(root, 'rules')));
 		assert.equal(commands.length, 1);
 		assert.deepEqual(warns, ['rules provider unavailable']);
+	});
+});
+
+describe('rules edit', () => {
+	const suspendCtx = () => {
+		const out: string[] = [];
+		const ctx = {print: (t: string) => void out.push(t), suspend: async <T>(fn: () => T | Promise<T>) => fn()} as unknown as CommandContext;
+		return {ctx, out};
+	};
+
+	it('opens the rules file in the editor, creating it with the header, then reindexes and reports problems', async () => {
+		const {repo, reader} = setup();
+		const opened: string[] = [];
+		const edit = (file: string) => {
+			opened.push(file);
+			put(file, '[deny read]\n.env\n[nope]\n');
+			return true;
+		};
+		const {ctx, out} = suspendCtx();
+		await createRulesCommand({reader, projects: () => undefined, log: quietLog, edit}).run(['edit', '--file', repo], ctx);
+		assert.deepEqual(opened, [path.join(repo, '.yenarules')]);
+		const text = out.join('\n');
+		assert.match(text, /Edited .*\.yenarules/);
+		assert.match(text, /line 3: unknown section header/);
+	});
+
+	it('creates a missing file with the header before the editor opens', async () => {
+		const {repo, reader} = setup();
+		let seen = '';
+		const edit = (file: string) => {
+			seen = readFileSync(file, 'utf8');
+			return false;
+		};
+		const {ctx, out} = suspendCtx();
+		await createRulesCommand({reader, projects: () => undefined, log: quietLog, edit}).run(['edit', '--file', path.join(repo, '.yenarules')], ctx);
+		assert.match(seen, /^# Rules for the assistant/);
+		assert.match(out.join('\n'), /did not finish/);
+	});
+
+	it('needs a terminal hand-over and checks its arguments and the project name', async () => {
+		const {reader} = setup();
+		const cmd = createRulesCommand({reader, projects: () => undefined, log: quietLog, edit: () => true});
+		await assert.rejects(Promise.resolve(cmd.run(['edit'], ctxOf().ctx)), /hand over the terminal/);
+		await assert.rejects(Promise.resolve(cmd.run(['edit', '--bogus', 'x'], suspendCtx().ctx)), /Usage: rules edit/);
+		await assert.rejects(Promise.resolve(cmd.run(['edit', '--project', 'nope'], suspendCtx().ctx)), /not a project name/);
 	});
 });
