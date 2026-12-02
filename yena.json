@@ -1,6 +1,7 @@
 {
 	"name": "rules",
 	"version": "0.1.2",
+	"category": "system",
 	"description": "The .yenarules engine, its index and the rules command",
 	"runtime": "node",
 	"entry": "src/index.ts",
