@@ -96,6 +96,17 @@ describe('loadRules', () => {
 		}
 	});
 
+	it('takes a folder closed to this user as having no rules file: nothing in it is reachable', {skip: process.getuid?.() === 0 && 'root reads every folder'}, async () => {
+		const closed = path.join(tmp, 'closed');
+		put(path.join(closed, '.yenarules'), '[deny read]\nx\n');
+		chmodSync(closed, 0o000);
+		try {
+			assert.equal((await loadRules(path.join(closed, '.yenarules'))).loaded.kind, 'none');
+		} finally {
+			chmodSync(closed, 0o700);
+		}
+	});
+
 	it('re-reads a file when its stat key changes and keeps the cached parse otherwise', async () => {
 		const file = put(path.join(tmp, 'load2', '.yenarules'), '[deny read]\na\n');
 		const first = await loadRules(file);

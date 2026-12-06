@@ -203,6 +203,10 @@ export async function loadRules(file: string): Promise<Entry> {
 	} catch (error) {
 		const code = (error as NodeJS.ErrnoException).code;
 		if (code === 'ENOENT' || code === 'ENOTDIR') return {key: 'none', loaded: {kind: 'none'}};
+		// The folder itself is closed to yena's user (another user's data, e.g. a database container's): the assistant
+		// runs as that user too, so it cannot reach anything there either; nothing to close, nothing to warn about.
+		// A rules file that is there but cannot be read still closes its folder (open fails below).
+		if (code === 'EACCES') return {key: 'none', loaded: {kind: 'none'}};
 		return {key: 'unreadable', loaded: {kind: 'bad', problem: 'the file cannot be read'}};
 	}
 	const dataAllowed = await isModuleRoot(file);

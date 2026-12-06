@@ -1,6 +1,6 @@
 {
 	"name": "rules",
-	"version": "0.1.2",
+	"version": "0.1.3",
 	"category": "system",
 	"description": "The .yenarules engine, its index and the rules command",
 	"runtime": "node",
