@@ -161,6 +161,25 @@ describe('rules edit', () => {
 		assert.match(out.join('\n'), /did not finish/);
 	});
 
+	it('from the yena app: the text goes to the user\'s editor through the dialog and is written back; cancel keeps it', async () => {
+		const {repo, reader} = setup();
+		const sent: string[] = [];
+		let answer: string | undefined = '[deny read]\n.env\n';
+		const out: string[] = [];
+		const ctx = {
+			print: (t: string) => void out.push(t),
+			dialog: {ask: async () => true, prompt: async () => undefined, edit: async (name: string, text: string) => (sent.push(`${name}:${text}`), answer)},
+		} as unknown as CommandContext;
+		const cmd = createRulesCommand({reader, projects: () => undefined, log: quietLog});
+		await cmd.run(['edit', '--file', repo], ctx);
+		assert.match(sent[0]!, /^\.yenarules:# Rules for the assistant/);
+		assert.equal(readFileSync(path.join(repo, '.yenarules'), 'utf8'), '[deny read]\n.env\n');
+		answer = undefined;
+		await cmd.run(['edit', '--file', repo], ctx);
+		assert.equal(readFileSync(path.join(repo, '.yenarules'), 'utf8'), '[deny read]\n.env\n');
+		assert.match(out.join('\n'), /may be unchanged/);
+	});
+
 	it('needs a terminal hand-over and checks its arguments and the project name', async () => {
 		const {reader} = setup();
 		const cmd = createRulesCommand({reader, projects: () => undefined, log: quietLog, edit: () => true});

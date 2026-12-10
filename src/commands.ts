@@ -1,5 +1,5 @@
 import {spawnSync} from 'node:child_process';
-import {access, writeFile} from 'node:fs/promises';
+import {access, lstat, readFile, writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import type {Command, CommandContext, Logger, RulesLayout} from '../../../src/api.js';
 import {appendRules, type AppendTarget, NEW_FILE_HEADER, NEW_FILE_MODE} from './append.js';
@@ -119,14 +119,22 @@ async function editTarget(deps: RulesCommandDeps, args: string[]): Promise<strin
 
 // The human's own way to change or remove rules: the assistant may only append (rules add), so this command is agent "deny".
 async function runEdit(deps: RulesCommandDeps, ctx: CommandContext, args: string[]): Promise<void> {
-	if (!ctx.suspend) throw commandError('failed', '"rules edit" needs an interface that can hand over the terminal');
+	if (!ctx.suspend && !ctx.dialog) throw commandError('failed', '"rules edit" needs an interface that can hand over the terminal');
 	const file = await editTarget(deps, args);
 	const exists = await access(file).then(
 		() => true,
 		() => false,
 	);
 	if (!exists) await writeFile(file, `${NEW_FILE_HEADER}\n`, {mode: NEW_FILE_MODE, flag: 'wx'});
-	const ok = await ctx.suspend(() => (deps.edit ?? editInTerminal)(file));
+	let ok: boolean;
+	if (ctx.suspend) ok = await ctx.suspend(() => (deps.edit ?? editInTerminal)(file));
+	else {
+		// From the yena app: the text goes to the user's own editor there and comes back; never through a symlink.
+		if ((await lstat(file)).isSymbolicLink()) throw commandError('failed', `${sanitizeText(file)} is a symbolic link; edit it on the server`);
+		const edited = await ctx.dialog!.edit(RULES_FILE, await readFile(file, 'utf8'));
+		ok = edited !== undefined;
+		if (edited !== undefined) await writeFile(file, edited);
+	}
 	deps.log.info('rules edited', {ok, created: !exists});
 	ctx.print(ok ? `Edited ${sanitizeText(file)}` : `The editor did not finish; ${sanitizeText(file)} may be unchanged.`);
 	const {lists, ms} = await rebuild(deps);
