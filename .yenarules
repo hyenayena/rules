@@ -11,6 +11,8 @@
 /src/index.ts
 /src/public.ts
 /src/deps/project.ts
+/src/policy.ts
+/src/conformance.ts
 
 [deny export]
 @**
