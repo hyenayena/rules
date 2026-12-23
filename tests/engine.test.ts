@@ -238,6 +238,24 @@ describe('sources', () => {
 		stages = undefined;
 	});
 
+	it('a worktree of a project is judged as the project: paths tied to its root too, whole and expanded', async () => {
+		put(rulesFile('app') as string, '[deny read]\n/config/secret\n');
+		const ownRules = rulesAt(app, '[ask write]\n/keep\n');
+		const tree = path.join(app, '.yena-worktrees', 'try');
+		const secret = put(path.join(tree, 'config', 'secret'), 'x');
+		const keep = put(path.join(tree, 'keep'), 'x');
+		const free = put(path.join(tree, 'other', 'config', 'secret'), 'x');
+		assert.equal(await levels('config/secret', undefined, tree), 'deny/deny');
+		assert.equal(await levels('keep', undefined, tree), 'free/ask');
+		assert.equal(await levels('other/config/secret', undefined, tree), 'free/free');
+		const e = await expandRules(scope);
+		assert.ok(e.denyRead.some(p => p === secret || secret.startsWith(`${p}/`)), 'the sandbox closes it');
+		assert.ok(e.askWrite.includes(keep));
+		assert.ok(!e.denyRead.some(p => p === free || free.startsWith(`${p}/`)));
+		rmSync(path.join(app, '.yena-worktrees'), {recursive: true, force: true});
+		rmSync(ownRules);
+	});
+
 	it('a reader without rulesFile gives in-repo rules only', async () => {
 		put(rulesFile('app') as string, '[deny read]\nfrom-project\n');
 		rulesAt(app, '[deny read]\nin-repo\n');

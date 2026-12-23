@@ -252,7 +252,17 @@ const within = (child: string, dir: string): boolean => child === dir || child.s
 
 const realOf = (p: string): Promise<string> => realpath(p).catch(() => path.resolve(p));
 
-export type Base = {dir: string; projectFile?: string; dataRules?: string};
+/** Where the project module keeps a project's git worktrees: `<project>/.yena-worktrees/<name>`. */
+export const WORKTREES_DIR = '.yena-worktrees';
+
+// `rootRules`: the .yenarules of the project a worktree belongs to, which judges the worktree as it judges the project.
+export type Base = {dir: string; projectFile?: string; dataRules?: string; rootRules?: string};
+
+/** A path in a worktree of a project as the project's own path, so that rules tied to a folder ("/config/x") hold there too. */
+function outOfWorktree(real: string, dir: string): string | undefined {
+	const segs = path.relative(dir, real).split(path.sep);
+	return segs[0] === WORKTREES_DIR && segs.length > 2 ? path.join(dir, ...segs.slice(2)) : undefined;
+}
 
 async function dirNames(dir: string): Promise<string[]> {
 	try {
@@ -324,6 +334,10 @@ async function allBases(scope: RulesScope): Promise<Base[]> {
 	const dirs = new Set<string>(projectDir === undefined ? [] : [projectDir]);
 	for (const top of [wp, st]) if (top !== undefined) for (const n of await dirNames(top)) dirs.add(path.join(top, n));
 	const out = await Promise.all([...dirs].map(d => makeBase(d, scope, access, wp, st)));
+	for (const base of [...out]) {
+		const trees = path.join(base.dir, WORKTREES_DIR);
+		for (const n of await dirNames(trees)) out.push({...base, dir: path.join(trees, n), rootRules: path.join(base.dir, RULES_FILE)});
+	}
 	const taken = [...dirs];
 	const dataBases: Base[] = [];
 	for (const m of await moduleList(scope)) {
@@ -396,10 +410,12 @@ export async function rulesVerdict(real: string, scope: RulesScope, isDirHint?: 
 	const base = await baseFor(real, scope);
 	const found: Found[] = [];
 	let isDir = isDirHint;
-	if (base !== undefined && real !== base.dir) {
+	const own = base === undefined ? undefined : outOfWorktree(real, base.dir);
+	for (const at of base === undefined ? [] : own === undefined ? [real] : [real, own]) {
+		if (base === undefined || at === base.dir) continue;
 		isDir ??= await stat(real).then(s => s.isDirectory(), () => false);
 		const chain: Array<{folder: string; file: string; label: string}> = [];
-		const rel = path.relative(base.dir, path.dirname(real));
+		const rel = path.relative(base.dir, path.dirname(at));
 		let folder = base.dir;
 		chain.push({folder, file: path.join(folder, RULES_FILE), label: path.join(folder, RULES_FILE)});
 		for (const seg of rel === '' ? [] : rel.split(path.sep)) {
@@ -411,11 +427,11 @@ export async function rulesVerdict(real: string, scope: RulesScope, isDirHint?: 
 			const {loaded} = await loadRules(src.file);
 			if (loaded.kind === 'none') continue;
 			if (loaded.kind === 'bad') {
-				if (real === src.file) continue;
+				if (at === src.file) continue;
 				found.push(malformedFound(src.label, loaded));
 				continue;
 			}
-			const segs = path.relative(src.folder, real).split(path.sep);
+			const segs = path.relative(src.folder, at).split(path.sep);
 			for (const section of SECTIONS) {
 				if (decide(loaded.sections[section], segs, isDir)) found.push({section, label: src.label, kind: 'rules'});
 			}
@@ -622,6 +638,15 @@ export async function expandBases(bases: Base[], opts: ExpandOptions = {}): Prom
 			if (loaded.kind === 'ok') {
 				states.push({src: {folder: base.dir, file: base.projectFile, label: projectLabel(base.projectFile), sections: loaded.sections}, segs: [], last: blankStates()});
 			}
+		}
+		if (base.rootRules !== undefined) {
+			const {key, loaded} = await loadRules(base.rootRules);
+			acc.keys.set(base.rootRules, key);
+			if (loaded.kind === 'bad') {
+				lists[DENY_READ]!.push(base.dir);
+				continue;
+			}
+			if (loaded.kind === 'ok') states.push({src: {folder: base.dir, file: base.rootRules, label: base.rootRules, sections: loaded.sections}, segs: [], last: blankStates()});
 		}
 		const result = await visit(base.dir, states, false, acc, false);
 		for (const s of range) lists[s]!.push(...result.paths[s]!);
