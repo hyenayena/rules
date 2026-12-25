@@ -34,3 +34,18 @@ The provider's own secrets and run folder are left to the provider.
 1. `conformanceFixture(provider)` builds a checkout whose `.yenarules` uses every section, a workplace with an isolated project, a home with `~/.ssh`, and every run folder.
 2. `checkConformance(policy, judge)` asks the provider's translation (the judge) about every denied path and a path under it, every read-only path and every ask path.
 3. It lists what the judge answers more leniently than the policy (deny > ask > allow).
+
+## Shell lines that only read (`onlyReads`)
+
+`onlyReads(command, {cwd, mayRead})` in `src/shell.ts` lets a provider's auto mode run a shell line without its model check.
+
+| Answer | Meaning |
+|---|---|
+| `true` | Every command is on a fixed list, its options change and run nothing, and `mayRead` allows every path it names |
+| `false` | Not understood in full. It is no refusal: the usual check decides |
+
+- Without `cwd` only absolute paths are understood, or relative ones after `cd /absolute &&`.
+- Links are followed, and `mayRead` gets the real path too. `/proc`, `/sys` and `/dev` are never allowed.
+- `grep -r` is allowed when `mayRead` allows every file under the folder (at most 500).
+- Always `false`: `git` (a repository's config can run programs), `awk`, `jq`, `rg`, `xargs`, loops, variables, substitutions, redirections to a file.
+- The provider must still apply its own deny and ask rules first.

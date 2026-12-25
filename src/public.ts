@@ -30,3 +30,4 @@ export function rulesLists(scope: RulesScope, opts: {maxAgeMs?: number; force?: 
 
 export {type PathPolicy, type PolicyRequest, resolvePolicy, RUN_FOLDERS, SECRET_OWNERS, sharedDenied} from './policy.js';
 export {type Access, checkConformance, conformanceFixture, type Fixture, type Judge, policyProbes, type Probe, PROBE_CHILD, type Verdict} from './conformance.js';
+export {onlyReads, type ReadCheck} from './shell.js';

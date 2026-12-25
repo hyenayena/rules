@@ -82,4 +82,5 @@ The module is optional for the providers: `claude`, `gemini` and `grok` load it 
 | `src/index-store.ts` | The index |
 | `src/policy.ts` | The chat policy (`resolvePolicy`) |
 | `src/conformance.ts` | The conformance kit for providers |
+| `src/shell.ts` | Whether a shell line can only read (`onlyReads`) |
 | `src/public.ts` | The entry for other modules |
