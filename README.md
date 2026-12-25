@@ -6,6 +6,7 @@ Decides which files an assistant may read, change or export. It reads the `.yena
 |---|---|
 | Category | `system` |
 | Commands | `rules` |
+| Skill | [SKILL.md](SKILL.md), how an assistant uses it |
 | Depends on | `core`; optional: `project`, `account`, `claude`, `grok` |
 | Data | `<YENA_DATA>/rules/index.json` (0600, folder 0700, paths only) |
 | Not exported | everything (`@**`) |
