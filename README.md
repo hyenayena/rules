@@ -1,17 +1,84 @@
 # rules
 
-The `.yenarules` engine of yena, the index of the paths the rules close, the export lists and the `rules` command.
+Decides which files an assistant may read, change or export. It reads the `.yenarules` files, keeps an index of the paths they close, and gives every chat provider the same answer to "what may a chat touch".
 
-- Engine (`src/engine.ts`): parses `.yenarules` files (sections `[deny read]`, `[ask read]`, `[deny write]`, `[ask write]`, `[deny export]`; gitignore patterns), judges a path (`rulesVerdict`) and expands the rules into concrete paths. Format: `/data/md/architecture/claude/rules-files.md`.
-- A project's git worktrees (`<project>/.yena-worktrees/<name>`, made by `project worktree add`) are judged twice, as the path itself and as the same path of the project, so a rule tied to a folder (`/config/secret`) holds in them too; the expansion walks each with the project's rules (rules 0.2.1).
-- `@` lines: a leading `@` (after an optional `!`) means "relative to this module's data folder". Valid only in a module repo's root `.yenarules` (the parent folder is `modules` and `yena.json` is there); a malformed line anywhere else. `@/x` is malformed, `\@x` is a literal `@x`.
-- `[deny export]`: marks the module's export list. Its `@` lines name data files that are not exported, its other lines name code files that are not packed; every `[deny read]` path is also never exported. No header means no data is exported; an empty header means all of it may be. Until a module has the header the old `export.deny` list of its `yena.json` is used.
-- Index (`src/index-store.ts`): `<YENA_DATA>/rules/index.json` (0600, folder 0700, paths only), rebuilt at start, when a watched file or folder changes, when older than 15 s for chat use and on `rules index`.
-- `rules index`: rebuild the index and list the rules files with their state. `rules add [--file <path> | --project <name>] <section> <pattern>…`: append lines that close more (never `!`). Both are `safe`. `rules edit [--file <path> | --project <name>]` (agent `deny`, only the user): opens the file in the editor (`$VISUAL`, `$EDITOR`, `vi`), creating a missing `.yenarules` with its header, then reindexes and reports malformed lines.
-- At start, a module whose root `.yenarules` has no `[deny export]` header and whose `yena.json` still has `export.deny` gets the header and one `@` line per pattern (only when its code folder is writable).
-- The export filters are registered with the host (`registerRulesProvider`, only this module may); without this module no module data is exported.
-- Public entry `src/public.ts` (pure): the engine, the index reader and `rulesLists`; claude imports it through `src/deps/rules.ts`.
-- Chat policy (`src/policy.ts`, 0.2.0): one answer to "what may a chat touch", for every chat provider. `resolvePolicy(request)` gives a `PathPolicy` (`writable`, `readOnly`, `deny`, `askRead`, `askWrite`, `rulesFiles`, `problems`, `truncated`, `readOnlyChat`): the expanded rules, the isolated projects, the provider's own files (`ownDenied`, `ownReadOnly`) and `sharedDenied`, what every chat keeps closed whatever the rules files say: the secrets of `account`, `claude` and `grok` (each module's `deniedPathsFor`; installed but silent stops the chat), `<checkout>/.yena`, `~/.ssh` and the other chats' private run folders `/tmp/yena-<claude|serve|grok|gemini>-<uid>`. The provider's own secrets and run folder are left to it. A provider only translates the policy into its CLI's enforcement (claude: hooks, settings and its sandbox; gemini: the admin policy and bubblewrap; grok: its permission rules and sandbox profile); it decides nothing itself.
-- Conformance kit (`src/conformance.ts`): `conformanceFixture(provider)` builds a checkout whose `.yenarules` uses every section, a workplace with an isolated project, a home with `~/.ssh` and every run folder; `checkConformance(policy, judge)` asks the provider's translation (the judge) about every denied path and a path under it, every read-only path and every ask path, and lists what it answers more leniently (deny > ask > allow). Each provider's tests run it (`tests/conformance.test.ts`, claude `tests/rules-conformance.test.ts`), so a new provider, or a change to one, cannot drop a path without failing.
-- Optional for the providers: claude, gemini and grok load this module at runtime. Without it a chat and `chat ask` run with no tools at all (no files, shell, web, console commands or agents) and say so; with it installed but too old to answer, they refuse to start.
-- Export: the index under `<YENA_DATA>/rules/` is not meant for export; the module's root `.yenarules` gets `[deny export]` with `@**` from the user, and without the section nothing of its data is exported anyway.
+| | |
+|---|---|
+| Category | `system` |
+| Commands | `rules` |
+| Depends on | `core`; optional: `project`, `account`, `claude`, `grok` |
+| Data | `<YENA_DATA>/rules/index.json` (0600, folder 0700, paths only) |
+| Not exported | everything (`@**`) |
+| For other modules | `src/public.ts` |
+
+**More detail:** [docs/chat-policy.md](docs/chat-policy.md), for work on a chat provider: the policy it gets and the tests it must pass.
+
+## Commands
+
+| Command | Assistant | What it does |
+|---|---|---|
+| `rules index` | safe | Rebuilds the index and lists the rules files with their state |
+| `rules add [--file <path> \| --project <name>] <section> <pattern>…` | safe | Appends lines that close more; never a `!` line |
+| `rules edit [--file <path> \| --project <name>]` | deny | Opens the file in your editor (`$VISUAL`, `$EDITOR`, `vi`). A missing `.yenarules` is created with its header. Afterwards it reindexes and reports malformed lines |
+
+## The `.yenarules` file
+
+Patterns are gitignore patterns under these sections:
+
+| Section | Effect on the assistant |
+|---|---|
+| `[deny read]` | Cannot read the path. It is also never exported |
+| `[ask read]` | Asks before reading |
+| `[deny write]` | Cannot change the path |
+| `[ask write]` | Asks before changing |
+| `[deny export]` | The module's export list, see below |
+
+The full format is in the md hub: `/data/md/architecture/claude/rules-files.md`.
+
+### `@` lines: paths in a module's data folder
+
+A leading `@` (after an optional `!`) means "relative to this module's data folder".
+
+- It is valid only in the root `.yenarules` of a module repository (the parent folder is `modules` and `yena.json` is there). Anywhere else the line is malformed.
+- `@/x` is malformed; `\@x` is a literal `@x`.
+
+### `[deny export]`: what a module does not export
+
+- `@` lines name data files that are not exported; the other lines name code files that are not packed.
+- No header: none of the module's data is exported. An empty header: all of it may be.
+- Until a module has the header, the old `export.deny` list of its `yena.json` is used. At start such a module gets the header and one `@` line per pattern, if its code folder is writable.
+- The filters are registered with the host (`registerRulesProvider`, which only this module may call). Without this module no module data is exported.
+
+### Git worktrees
+
+A project's worktree (`<project>/.yena-worktrees/<name>`, made by `project worktree add`) is judged twice: as the path itself and as the same path of the project. So a rule tied to a folder (`/config/secret`) holds there too. The expansion walks each worktree with the project's rules.
+
+## The index
+
+`src/index-store.ts` rebuilds the index:
+
+- at start;
+- when a watched file or folder changes;
+- when it is older than 15 s and a chat needs it;
+- on `rules index`.
+
+## For other modules
+
+`src/public.ts` is pure and exports the engine, the index reader and `rulesLists`. `claude` imports it through `src/deps/rules.ts`.
+
+The module is optional for the providers: `claude`, `gemini` and `grok` load it at runtime.
+
+| State of `rules` | What a chat and `chat ask` do |
+|---|---|
+| Not installed | Run with no tools at all (no files, shell, web, console commands or agents) and say so |
+| Installed, but too old to answer | Refuse to start |
+
+## Code
+
+| File | What it holds |
+|---|---|
+| `src/engine.ts` | Parses the files, judges a path (`rulesVerdict`), expands rules into concrete paths |
+| `src/index-store.ts` | The index |
+| `src/policy.ts` | The chat policy (`resolvePolicy`) |
+| `src/conformance.ts` | The conformance kit for providers |
+| `src/public.ts` | The entry for other modules |
