@@ -231,6 +231,7 @@ async function expand(glob: string, cwd: string): Promise<string[] | undefined> 
 			if (!wild) next.push(path.join(dir, part.replace(/\\(.)/gs, '$1')));
 			else {
 				const re = segment(part);
+				// quiet: no such folder: the pattern matches nothing
 				for (const name of await readdir(dir).catch(() => [])) {
 					if (!re.test(name)) continue;
 					// The command would take such a name for an option.
@@ -256,6 +257,7 @@ async function resolved(p: string): Promise<string> {
 }
 
 async function under(dir: string, may: (p: string) => Promise<boolean>): Promise<boolean> {
+	// quiet: not a folder: nothing under it
 	for (const e of await readdir(dir, {withFileTypes: true}).catch(() => [])) {
 		const p = path.join(dir, e.name);
 		if (!(await may(p)) || (e.isDirectory() && !(await under(p, may)))) return false;

@@ -1,5 +1,5 @@
 import path from 'node:path';
-import type {ExportFilter, ModuleDirs, ModuleExportRules, RulesProvider} from '../../../src/api.js';
+import type {ExportFilter, Logger, ModuleDirs, ModuleExportRules, RulesProvider} from '../../../src/api.js';
 import {exportVerdict, loadRules, RULES_FILE} from './engine.js';
 import type {RulesIndexReader} from './index-store.js';
 
@@ -43,7 +43,7 @@ export function legacyDenied(rules: ModuleExportRules, rel: string): boolean {
 	return false;
 }
 
-export function createExportProvider(reader: RulesIndexReader): RulesProvider {
+export function createExportProvider(reader: RulesIndexReader, log?: Logger): RulesProvider {
 	const indexed = (target: ModuleDirs, part: 'data' | 'code') => {
 		const dir = path.resolve(part === 'data' ? target.dataDir : target.codeDir);
 		let entries: Set<string> | undefined;
@@ -55,7 +55,9 @@ export function createExportProvider(reader: RulesIndexReader): RulesProvider {
 					if (!lists.truncated) {
 						for (const p of lists.denyExport) if (p === dir || p.startsWith(dir + path.sep)) entries.add(p);
 					}
-				} catch {
+				} catch (err) {
+					// Each path is still checked against the rules on its own.
+					log?.warn('rules index not read for an export', {err});
 				}
 			}
 			if (entries.size === 0) return false;

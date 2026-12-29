@@ -1,12 +1,12 @@
 {
 	"name": "rules",
-	"version": "0.2.3",
+	"version": "0.2.6",
 	"category": "system",
-	"skill": "SKILL.md",
+	"skills": ["skills/rules/SKILL.md"],
 	"description": "The .yenarules engine, its index and the rules command",
 	"runtime": "node",
 	"entry": "src/index.ts",
-	"host": "^0.11.0",
+	"host": "^0.11.7",
 	"export": {"deny": ["**"]},
 	"dependencies": {
 		"core": {
@@ -21,16 +21,6 @@
 		"account": {
 			"source": "account",
 			"version": "^0.9.4",
-			"optional": true
-		},
-		"claude": {
-			"source": "claude",
-			"version": "^0.47.1",
-			"optional": true
-		},
-		"grok": {
-			"source": "grok",
-			"version": "^0.1.2",
 			"optional": true
 		}
 	}

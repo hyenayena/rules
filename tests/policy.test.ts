@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {mkdirSync, writeFileSync} from 'node:fs';
 import path from 'node:path';
 import {after, beforeEach, describe, it} from 'node:test';
 import {resetParseCache} from '../src/engine.js';
@@ -40,12 +41,20 @@ describe('resolvePolicy', () => {
 		assert.ok(!deny.includes(path.join(fx.paths.tmp, `yena-gemini-${uid}`)));
 	});
 
-	it('leaves a secret owner\'s own secrets to it', async () => {
-		const forClaude = await sharedDenied({...fx.request, provider: 'claude'});
-		const forGemini = await sharedDenied(fx.request);
+	it('closes the whole data root but the provider\'s own folder, the hub, the logs and the ssh config', async () => {
+		const root = path.dirname(fx.request.dataDir);
+		mkdirSync(path.join(root, 'files'), {recursive: true});
+		writeFileSync(path.join(root, 'files', 'index.json'), '{}');
+		const deny = await sharedDenied(fx.request);
+		const closed = (rel: string) => deny.some(d => path.join(root, rel) === d || path.join(root, rel).startsWith(`${d}/`));
+		for (const rel of ['host/link/server-key.json', 'web/sessions.json', 'account/secrets/a', 'claude/credentials.json', 'files/index.json', 'grok/home', 'unknown/token']) assert.ok(closed(rel), rel);
+		for (const rel of ['md/hub', 'files/shared/f1-a.txt', 'host/logs/yena.log', 'account/ssh_config', 'gemini/state.json']) assert.ok(!closed(rel), rel);
+		assert.ok(deny.includes(path.join(fx.paths.tmp, `yena-unknown-${uid}`)), 'a run folder of a module nobody listed');
+	});
+
+	it('leaves a provider its own data', async () => {
 		const claudeData = path.join(path.dirname(fx.request.dataDir), 'claude');
-		assert.ok(forGemini.includes(claudeData));
-		assert.ok(!forClaude.includes(claudeData));
+		assert.ok(!(await sharedDenied({...fx.request, provider: 'claude', dataDir: claudeData})).includes(claudeData));
 	});
 
 	it('makes nothing writable in a read-only chat', async () => {
@@ -81,4 +90,16 @@ describe('the conformance kit', () => {
 		assert.ok(failures.some(f => f.includes('under deny')));
 		assert.ok(failures.some(f => f.includes(fx.paths.askRead)));
 	});
+});
+
+it('the ssh-agent socket of the host is closed', async () => {
+	const before = process.env['SSH_AUTH_SOCK'];
+	process.env['SSH_AUTH_SOCK'] = '/run/agent.sock';
+	try {
+		const closed = await sharedDenied({provider: 'claude', dataDir: '/nowhere/claude', projectDir: '/nowhere/app'});
+		assert.ok(closed.includes('/run/agent.sock'));
+	} finally {
+		if (before === undefined) delete process.env['SSH_AUTH_SOCK'];
+		else process.env['SSH_AUTH_SOCK'] = before;
+	}
 });

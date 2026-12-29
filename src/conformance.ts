@@ -2,7 +2,6 @@ import {mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync} from 'node:
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import type {PathPolicy, PolicyRequest} from './policy.js';
-import {RUN_FOLDERS} from './policy.js';
 
 // The conformance kit: every chat provider's tests check with it that what it hands its CLI is at least as strict
 // as the policy. A provider passes a judge, its own translation asked "what happens to this path".
@@ -77,9 +76,10 @@ export function conformanceFixture(provider: string): Fixture {
 	};
 	put(path.join(checkout, '.yena', 'state'));
 	const uid = typeof process.getuid === 'function' ? String(process.getuid()) : 'user';
-	for (const name of RUN_FOLDERS) mkdirSync(path.join(paths.tmp, `yena-${name}-${uid}`), {recursive: true});
+	for (const name of ['serve', 'claude', 'gemini', 'grok', 'unknown']) mkdirSync(path.join(paths.tmp, `yena-${name}-${uid}`), {recursive: true});
 	const dataDir = path.join(root, 'data', provider);
 	mkdirSync(dataDir, {recursive: true});
+	for (const file of ['host/link/server-key.json', 'host/logs/yena.log', 'web/sessions.json', 'unknown/token', 'account/ssh_config', 'account/secrets/a']) put(path.join(root, 'data', file));
 	const hub = path.join(root, 'data', 'md', 'hub');
 	mkdirSync(hub, {recursive: true});
 	const request: PolicyRequest = {

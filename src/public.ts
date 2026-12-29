@@ -28,6 +28,6 @@ export function rulesLists(scope: RulesScope, opts: {maxAgeMs?: number; force?: 
 	return scope.index ? scope.index.get(opts) : expandRules(scope);
 }
 
-export {type PathPolicy, type PolicyRequest, resolvePolicy, RUN_FOLDERS, SECRET_OWNERS, sharedDenied} from './policy.js';
+export {type PathPolicy, type PolicyRequest, resolvePolicy, sharedDenied} from './policy.js';
 export {type Access, checkConformance, conformanceFixture, type Fixture, type Judge, policyProbes, type Probe, PROBE_CHILD, type Verdict} from './conformance.js';
 export {onlyReads, type ReadCheck} from './shell.js';

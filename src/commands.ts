@@ -145,7 +145,7 @@ async function runEdit(deps: RulesCommandDeps, ctx: CommandContext, args: string
 async function startBackground(deps: RulesCommandDeps, ctx: CommandContext): Promise<void> {
 	try {
 		let {lists} = await rebuild(deps);
-		const layout = deps.layout === undefined ? undefined : await deps.layout().catch(() => undefined);
+		const layout = deps.layout === undefined ? undefined : await deps.layout().catch(err => void deps.log?.warn('modules not listed; old export lists stay', {err}));
 		if (layout !== undefined) {
 			const migrated = await migrateLegacyExports(layout, deps.log);
 			if (migrated.migrated > 0) lists = (await rebuild(deps)).lists;

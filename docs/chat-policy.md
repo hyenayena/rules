@@ -13,9 +13,11 @@ One answer to "what may a chat touch", for every chat provider. A provider only 
 
 ### `sharedDenied`: closed whatever the rules files say
 
-- The secrets of `account`, `claude` and `grok`, from each module's `deniedPathsFor`. A module that is installed but does not answer stops the chat.
-- `<checkout>/.yena` and `~/.ssh`.
-- The other chats' private run folders, `/tmp/yena-<claude|serve|grok|gemini>-<uid>`.
+- **Everything under the data root**, whatever modules are installed. A new module is closed without a word here. Open are only the md hub, the files chats pass to one another (`files/shared`), yena's logs and the ssh config git reads (`OPEN_DATA` in `src/policy.ts`).
+- The secrets of `account`, from its `deniedPathsFor`, also before their files exist. An installed `account` that does not answer stops the chat.
+- `<checkout>/.yena`, `<checkout>/.yenapi` and `~/.ssh`.
+- Every private run folder in the temp folder, `yena-<name>-<uid>`: the other chats' and the service's, whose socket runs console commands as the user.
+- The host's ssh-agent socket (`SSH_AUTH_SOCK`).
 
 The provider's own secrets and run folder are left to the provider.
 
