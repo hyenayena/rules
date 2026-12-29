@@ -43,7 +43,8 @@ describe('resolvePolicy', () => {
 
 	it('closes the whole data root but the provider\'s own folder, the hub, the logs and the ssh config', async () => {
 		const root = path.dirname(fx.request.dataDir);
-		mkdirSync(path.join(root, 'files'), {recursive: true});
+		// Folders of modules that need not be installed here.
+		for (const name of ['files', 'claude', 'grok']) mkdirSync(path.join(root, name), {recursive: true});
 		writeFileSync(path.join(root, 'files', 'index.json'), '{}');
 		const deny = await sharedDenied(fx.request);
 		const closed = (rel: string) => deny.some(d => path.join(root, rel) === d || path.join(root, rel).startsWith(`${d}/`));
