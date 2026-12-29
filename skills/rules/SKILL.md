@@ -1,6 +1,7 @@
 ---
 name: rules
 description: Close files or folders to the assistant with .yenarules (deny or ask, for reading or writing) through the rules console command, and explain why a path is refused. Use when the user wants something kept private, protected or asked about, or when a read or write is refused by a rule.
+commands: rules
 ---
 
 # Rules for paths

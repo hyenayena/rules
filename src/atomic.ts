@@ -25,6 +25,7 @@ async function writeOnce(file: string, text: string, mode: number, expected: str
 		if ((error as NodeJS.ErrnoException).code === 'EEXIST') throw new Error('the file changed while it was being updated; try again');
 		throw error;
 	} finally {
+		// quiet: renamed already, or the error above tells
 		await unlink(tmp).catch(() => undefined);
 	}
 }
@@ -34,6 +35,7 @@ const chains = new Map<string, Promise<unknown>>();
 // Writers in this process take turns per file; the stat compare still guards against other processes.
 export async function lockedRulesWrite<T>(file: string, job: () => Promise<T>): Promise<T> {
 	const key = path.join(await realpath(path.dirname(file)).catch(() => path.dirname(file)), path.basename(file));
+	// quiet: a folder that does not exist is named as given
 	const run = (chains.get(key) ?? Promise.resolve()).catch(() => undefined).then(job);
 	chains.set(key, run);
 	try {

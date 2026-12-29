@@ -1,8 +1,8 @@
-import {randomBytes} from 'node:crypto';
 import {constants} from 'node:fs';
-import {lstat, mkdir, open, rename, unlink} from 'node:fs/promises';
+import {lstat, open} from 'node:fs/promises';
 import path from 'node:path';
-import type {ModuleDirs, RulesLayout} from '../../../src/api.js';
+import type {Logger, ModuleDirs, RulesLayout} from '../../../src/api.js';
+import {writeFileAtomic} from './deps/host.js';
 import {type Expansion, expandDetailed, type Problem, type RulesScope, statKey} from './engine.js';
 import {loadProjectReader, type ProjectReader} from './deps/project.js';
 
@@ -114,23 +114,13 @@ async function readIndexFile(file: string): Promise<{key: string; stored?: Store
 
 async function writeIndexFile(dir: string, text: string): Promise<boolean> {
 	if (Buffer.byteLength(text) > INDEX_MAX_BYTES) return false;
-	let tmp: string | undefined;
 	try {
+		// quiet: no folder yet
 		const info = await lstat(dir).catch(() => undefined);
-		if (info === undefined) await mkdir(dir, {mode: 0o700});
-		else if (!info.isDirectory()) return false;
-		tmp = path.join(dir, `.${INDEX_FILE}.${randomBytes(6).toString('hex')}.tmp`);
-		const handle = await open(tmp, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, 0o600);
-		try {
-			await handle.writeFile(text);
-			await handle.sync();
-		} finally {
-			await handle.close();
-		}
-		await rename(tmp, path.join(dir, INDEX_FILE));
+		if (info !== undefined && !info.isDirectory()) return false;
+		await writeFileAtomic(path.join(dir, INDEX_FILE), text);
 		return true;
 	} catch {
-		if (tmp !== undefined) await unlink(tmp).catch(() => undefined);
 		return false;
 	}
 }
@@ -143,7 +133,7 @@ export function resetIndexMemo(): void {
 	readers.clear();
 }
 
-export type IndexOptions = {root?: string; now?: () => number; maxEntries?: number};
+export type IndexOptions = {root?: string; now?: () => number; maxEntries?: number; log?: Logger};
 
 export function rulesIndex(moduleDataDir: string, opts: IndexOptions = {}): RulesIndexReader {
 	const dir = rulesDataDirFor(moduleDataDir);
@@ -199,7 +189,7 @@ function createIndex(moduleDataDir: string, dir: string, opts: IndexOptions): Ru
 	async function build(): Promise<RulesLists> {
 		if (!projectsLoaded) {
 			projectsLoaded = true;
-			projects ??= await loadProjectReader(moduleDataDir);
+			projects ??= await loadProjectReader(moduleDataDir, opts.log);
 		}
 		const layout = (await currentLayout(true)) ?? {modules: []};
 		const root = opts.root ?? layout.root;
@@ -211,7 +201,7 @@ function createIndex(moduleDataDir: string, dir: string, opts: IndexOptions): Ru
 		};
 		const {value, keys, bases} = await expandDetailed(scope, opts.maxEntries === undefined ? {} : {maxEntries: opts.maxEntries});
 		const builtAt = now();
-		const access = await projects?.read().catch(() => undefined);
+		const access = await projects?.read().catch(err => void opts.log?.warn('projects not read; their folders are not watched for new rules', {err}));
 		const extra = new Set<string>(layout.modules.map(m => m.codeDir));
 		if (root !== undefined) extra.add(root);
 		for (const b of bases) if (b.dataRules === undefined) extra.add(b.dir);
@@ -237,6 +227,7 @@ function createIndex(moduleDataDir: string, dir: string, opts: IndexOptions): Ru
 	}
 
 	async function rebuild(): Promise<RulesLists> {
+		// quiet: the one who started that build gets its failure
 		while (building) await building.catch(() => undefined);
 		building = build();
 		try {
