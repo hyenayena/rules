@@ -9,7 +9,8 @@ One answer to "what may a chat touch", for every chat provider. A provider only 
 - the expanded rules;
 - the isolated projects;
 - the provider's own files (`ownDenied`, `ownReadOnly`);
-- `sharedDenied`, see below.
+- `sharedDenied`, see below;
+- `reach`: for a chat that works for another, everything of the projects and the hub that was not opened to it.
 
 ### `sharedDenied`: closed whatever the rules files say
 
@@ -20,6 +21,13 @@ One answer to "what may a chat touch", for every chat provider. A provider only 
 - The host's ssh-agent socket (`SSH_AUTH_SOCK`).
 
 The provider's own secrets and run folder are left to the provider.
+
+### `reachOf(read, regions)`: what was not given to the chat
+
+A chat that works for another sees only the folders it was given (`Workspace.read` of `chat`). `reachOf` (`src/reach.ts`) takes those folders and the regions they are in: the project roots and the hub. `closes(path)` judges a path, `closed()` lists the closed paths that are there now, each as high up as it goes. A region is opened only by a folder in it or by itself, never by a folder around it.
+
+- `rulesVerdict` and `rulesLists` use it through `RulesScope.reach`; its verdict has the kind `not-given`.
+- `resolvePolicy` puts `closed()` into `deny`. A provider that can only list what it denies (gemini, grok) fixes the list when the chat opens: a project made later is not in it.
 
 ## How each provider enforces it
 

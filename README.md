@@ -80,6 +80,7 @@ The module is optional for the providers: `claude`, `gemini` and `grok` load it 
 |---|---|
 | `src/engine.ts` | Parses the files, judges a path (`rulesVerdict`), expands rules into concrete paths |
 | `src/index-store.ts` | The index |
+| `src/reach.ts` | What is closed to a chat that was given only some folders (`reachOf`) |
 | `src/policy.ts` | The chat policy (`resolvePolicy`) |
 | `src/conformance.ts` | The conformance kit for providers |
 | `src/shell.ts` | Whether a shell line can only read (`onlyReads`) |

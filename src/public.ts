@@ -24,10 +24,12 @@ export function resetRulesCaches(): void {
 	resetIndexMemo();
 }
 
-export function rulesLists(scope: RulesScope, opts: {maxAgeMs?: number; force?: boolean} = {}): Promise<Expansion> {
-	return scope.index ? scope.index.get(opts) : expandRules(scope);
+export async function rulesLists(scope: RulesScope, opts: {maxAgeMs?: number; force?: boolean} = {}): Promise<Expansion> {
+	const [lists, reach] = await Promise.all([scope.index ? scope.index.get(opts) : expandRules(scope), scope.reach?.()]);
+	return reach ? {...lists, denyRead: [...lists.denyRead, ...reach.closed()]} : lists;
 }
 
 export {type PathPolicy, type PolicyRequest, resolvePolicy, sharedDenied} from './policy.js';
 export {type Access, checkConformance, conformanceFixture, type Fixture, type Judge, policyProbes, type Probe, PROBE_CHILD, type Verdict} from './conformance.js';
+export {type Reach, reachOf} from './reach.js';
 export {onlyReads, type ReadCheck} from './shell.js';

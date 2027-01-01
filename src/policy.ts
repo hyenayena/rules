@@ -4,6 +4,7 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import type {ProjectReader} from './deps/project.js';
 import type {Problem} from './engine.js';
+import type {Reach} from './reach.js';
 import {INDEX_MAX_AGE_MS, rulesIndex} from './index-store.js';
 
 // One answer to "what may a chat touch", for every chat provider. A provider only translates it into its own
@@ -24,6 +25,8 @@ export type PolicyRequest = {
 	ownReadOnly?: string[];
 	// "chat ask" and other read-only chats: nothing is writable.
 	readOnly?: boolean;
+	// What was opened to this chat of the projects and the knowledge (reachOf); the rest of them is closed to it.
+	reach?: Reach;
 	// Tests: the home whose ~/.ssh is closed, and the temp folder of the private run folders.
 	home?: string;
 	tmp?: string;
@@ -121,7 +124,7 @@ export async function resolvePolicy(req: PolicyRequest, opts: {maxAgeMs?: number
 	// The index finds the project module itself (rules' own optional dependency).
 	const index = rulesIndex(req.dataDir, {root: req.projectDir});
 	const rules = await index.get({maxAgeMs: opts.maxAgeMs ?? INDEX_MAX_AGE_MS});
-	const deny = [...(await sharedDenied(req)), ...rules.denyRead, ...(req.ownDenied ?? [])];
+	const deny = [...(await sharedDenied(req)), ...rules.denyRead, ...(req.ownDenied ?? []), ...(req.reach?.closed() ?? [])];
 	const uniq = (list: string[]): string[] => [...new Set(list)];
 	return {
 		writable: req.readOnly ? [] : uniq(access?.writable ?? []),
