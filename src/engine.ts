@@ -4,6 +4,7 @@ import path from 'node:path';
 import type {ModuleDirs} from '../../../src/api.js';
 import type {ProjectAccess} from './deps/project.js';
 import type {RulesIndexReader} from './index-store.js';
+import type {Reach} from './reach.js';
 
 export const RULES_FILE = '.yenarules';
 export const SECTIONS = ['deny read', 'ask read', 'deny write', 'ask write', 'deny export'] as const;
@@ -246,6 +247,8 @@ export type RulesScope = {
 	rulesFile?: (name: string) => string | undefined;
 	modules?: () => Promise<ModuleDirs[]>;
 	index?: RulesIndexReader;
+	/** What was opened to this chat of the projects and the knowledge; the rest of them is closed to it. */
+	reach?: () => Promise<Reach | undefined>;
 };
 
 const within = (child: string, dir: string): boolean => child === dir || child.startsWith(dir.endsWith(path.sep) ? dir : dir + path.sep);
@@ -359,7 +362,7 @@ export type RulesVerdict = {
 	write: Level;
 	section?: Section;
 	label?: string;
-	kind?: 'rules' | 'malformed' | 'rules-file';
+	kind?: 'rules' | 'malformed' | 'rules-file' | 'not-given';
 	malformed?: Problem;
 };
 
@@ -407,6 +410,7 @@ async function dataFound(real: string, scope: RulesScope, isDirHint: boolean | u
 }
 
 export async function rulesVerdict(real: string, scope: RulesScope, isDirHint?: boolean): Promise<RulesVerdict> {
+	if ((await scope.reach?.())?.closes(real)) return {read: 'deny', write: 'deny', kind: 'not-given'};
 	const base = await baseFor(real, scope);
 	const found: Found[] = [];
 	let isDir = isDirHint;

@@ -1,6 +1,6 @@
 {
 	"name": "rules",
-	"version": "0.2.6",
+	"version": "0.2.7",
 	"category": "system",
 	"skills": ["skills/rules/SKILL.md"],
 	"description": "The .yenarules engine, its index and the rules command",
